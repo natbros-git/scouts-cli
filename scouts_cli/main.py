@@ -97,6 +97,8 @@ Examples:
         help='Authenticate (opens browser, or use --token for manual)')
     login_parser.add_argument('--token', required=False, default=None,
         help='JWT token (if omitted, opens browser for sign-in)')
+    login_parser.add_argument('--fast', action='store_true',
+        help='Try headless refresh first before opening Chrome (works if session cookies are warm)')
 
     auth_sub.add_parser('status', help='Show current auth status')
     auth_sub.add_parser('logout', help='Remove cached token')
@@ -347,7 +349,8 @@ def main():
                     formatter.output_result({"status": "authenticated", "message": "Token saved."})
                 else:
                     info = auth.login_with_browser(
-                        verbose=getattr(args, 'verbose', False))
+                        verbose=getattr(args, 'verbose', False),
+                        fast=getattr(args, 'fast', False))
                     formatter.output_result({
                         "status": "authenticated",
                         "message": "Browser login successful. Token saved.",
