@@ -79,15 +79,16 @@ def _poll_for_token(page, timeout_seconds: int, poll_interval: float) -> str | N
     return None
 
 
-def acquire_token_via_browser(verbose: bool = False) -> str:
+def acquire_token_via_browser(verbose: bool = False, fast: bool = False) -> str:
     """Acquire JWT token by navigating to advancements.scouting.org.
 
-    Two-phase strategy:
-    1. Headless attempt with persistent context (fast, silent, works if cookies warm)
-    2. Headed fallback for user to complete login
+    Default: opens Chrome immediately for sign-in (headed).
+    With fast=True: tries headless first (works if session cookies are warm),
+    then falls back to headed if that fails.
 
     Args:
         verbose: If True, print progress to stderr
+        fast: If True, attempt headless refresh before opening Chrome
 
     Returns:
         JWT token string
@@ -97,22 +98,17 @@ def acquire_token_via_browser(verbose: bool = False) -> str:
     """
     sync_playwright = _check_playwright_available()
 
-    # Phase 1: Headless attempt (warm cookies)
-    if verbose:
-        print("Attempting headless token refresh...", file=sys.stderr)
-
-    token = _try_acquire(sync_playwright, headless=True,
-                         timeout=BROWSER_HEADLESS_TIMEOUT, verbose=verbose)
-    if token:
+    if fast:
         if verbose:
-            print("Token obtained via headless refresh.", file=sys.stderr)
-        return token
+            print("Attempting headless token refresh...", file=sys.stderr)
+        token = _try_acquire(sync_playwright, headless=True,
+                             timeout=BROWSER_HEADLESS_TIMEOUT, verbose=verbose)
+        if token:
+            if verbose:
+                print("Token obtained via headless refresh.", file=sys.stderr)
+            return token
 
-    # Phase 2: Headed attempt (needs human interaction)
-    print(
-        "Opening browser for BSA login. Please sign in...",
-        file=sys.stderr
-    )
+    print("Opening browser for BSA login. Please sign in...", file=sys.stderr)
 
     token = _try_acquire(sync_playwright, headless=False,
                          timeout=BROWSER_HEADED_TIMEOUT, verbose=verbose)

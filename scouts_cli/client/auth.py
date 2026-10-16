@@ -105,7 +105,7 @@ class ScoutingAuth:
         if sys.platform != 'win32':
             os.chmod(TOKEN_FILE, 0o600)
 
-    def login_with_browser(self, verbose: bool = False) -> dict:
+    def login_with_browser(self, verbose: bool = False, fast: bool = False) -> dict:
         """Authenticate by opening browser to advancements.scouting.org.
 
         Uses Playwright with persistent Chrome context to capture the JWT
@@ -121,7 +121,7 @@ class ScoutingAuth:
             BrowserAuthError: If browser auth fails
         """
         from .browser_auth import acquire_token_via_browser
-        token = acquire_token_via_browser(verbose=verbose)
+        token = acquire_token_via_browser(verbose=verbose, fast=fast)
         self.login_with_token(token)
         return self.get_token_info()
 
