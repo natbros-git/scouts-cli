@@ -29,6 +29,15 @@ On first run, a Chrome window opens to `advancements.scouting.org` for authentic
 
 **Prerequisites:** Python 3.10+, Google Chrome, `requests`, `playwright`.
 
+### API request compatibility
+
+The HTTP client sends `Mozilla/5.0 (compatible; ScoutsCLI)` as its user-agent.
+Authenticated requests using Python Requests' default user-agent were observed
+to return an HTML 404 page instead of API JSON, including for `profile me`.
+Changing only the user-agent resolved the response in testing. This does not
+change authentication or account permissions; the reason for the upstream
+filtering is unknown.
+
 ### Platform Differences
 
 The CLI runs on macOS, Linux, and Windows. The `scouts` and `bootstrap` scripts use `#!/usr/bin/env python3` shebangs. On macOS and Linux these scripts are directly executable (`./scouts`). On Windows, shebangs are not natively supported — prefix all commands with `python` (e.g., `python scouts auth status`).

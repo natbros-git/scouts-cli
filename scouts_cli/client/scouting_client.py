@@ -60,6 +60,8 @@ class ScoutingClient:
 
         token = self.auth.get_token()
         session.headers.update({
+            # The API gateway returns an HTML 404 for requests' default user-agent.
+            'User-Agent': 'Mozilla/5.0 (compatible; ScoutsCLI)',
             'Accept': 'application/json',
             'Authorization': f'Bearer {token}',
             'x-esb-url': base64.b64encode(
