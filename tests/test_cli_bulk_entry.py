@@ -1,4 +1,4 @@
-"""CLI wiring: --approve signs with the logged-in user's uid."""
+"""CLI wiring for bulk-entry --approve."""
 
 import json
 import sys
@@ -6,14 +6,9 @@ import sys
 import scouts_cli.main as cli
 
 
-class FakeAuth:
-    def get_token_info(self):
-        return {"uid": "4242"}
-
-
 class FakeClient:
     def __init__(self, verbose=False):
-        self.auth = FakeAuth()
+        pass
 
 
 class FakeContext:
@@ -39,10 +34,11 @@ def _dry_run(monkeypatch, capsys, extra):
     return out["result"]["entries"][0]["requirements"][0]
 
 
-def test_cli_approve_uses_token_uid(monkeypatch, capsys):
+def test_cli_approve_sends_portal_approval_fields(monkeypatch, capsys):
     req = _dry_run(monkeypatch, capsys, ["--approve"])
     assert req["approved"] is True
-    assert req["leaderApprovedUserId"] == 4242
+    assert "leaderApprovedDate" in req
+    assert "leaderApprovedUserId" not in req
 
 
 def test_cli_without_approve_sends_no_approval(monkeypatch, capsys):

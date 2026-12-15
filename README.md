@@ -110,7 +110,9 @@ The write endpoint (`bulk-entry`) requires `userId` (NOT `memberId`). Some scout
 
 ### Leader Approval (`--approve`)
 
-Without `--approve`, `bulk-entry` records requirements as `"Completed"` (done, pending leader approval). With `--approve`, each requirement is also sent with `approved: true`, `leaderApprovedDate` (today) and `leaderApprovedUserId`, the same fields the web app sends when a leader approves. The approver is the signed-in user (the `uid` claim in your token), so approvals are recorded under your account. Use `--dry-run` to confirm each requirement shows `"approved": true` before submitting.
+Without `--approve`, `bulk-entry` records requirements as `"Completed"` (done, pending leader approval). With `--approve`, each requirement is also sent with `approved: true` and `leaderApprovedDate` (today): the same request the portal's Unit Quick Entry page sends with "Mark as Approved" checked. The server records the signed-in user as the approver, so approvals are recorded under your account. Use `--dry-run` to confirm each requirement shows `"approved": true` before submitting.
+
+The API answers `207 Multi-Status` with a per-scout adventure `status` and a per-requirement `status` (`"Success"` or `"Fail"` with a `message`). Non-actionable items (`number: null`, e.g. the "Check out this resource page" link) come back `"Fail": "This requirement should not be updated."`; that is expected and does not stop the adventure from reaching `"Leader Approved"`. Any other `"Fail"` is a real failure.
 
 ### 2024+ Requirements
 

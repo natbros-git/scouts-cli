@@ -446,8 +446,6 @@ def main():
                     completion_date=args.date,
                     note=args.note,
                     approve=args.approve,
-                    approver_user_id=(client.auth.get_token_info().get('uid')
-                                      if args.approve else None),
                     dry_run=args.dry_run,
                 )
                 formatter.output_result(result)

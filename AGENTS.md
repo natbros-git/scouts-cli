@@ -172,7 +172,9 @@ scouts advancement bulk-entry --org {GUID} --adventure {ID} --version-id {VID} \
 scouts dashboard {GUID}
 ```
 
-**`--approve`:** without it, bulk-entry records requirements as `"Completed"` (done, pending leader approval). With it, each requirement is also marked leader-approved (`approved`, `leaderApprovedDate` = today, `leaderApprovedUserId` = the logged-in user's `userId`). Approval is recorded under the account that runs the command, so only use `--approve` when that person is the leader signing off. Check `--dry-run` output for `"approved": true` on each requirement before submitting.
+**`--approve`:** without it, bulk-entry records requirements as `"Completed"` (done, pending leader approval). With it, each requirement is also marked leader-approved (`approved: true`, `leaderApprovedDate` = today), matching the portal's Unit Quick Entry "Mark as Approved" request. The server records the logged-in user as the approver, so only use `--approve` when that person is the leader signing off. Check `--dry-run` output for `"approved": true` on each requirement before submitting.
+
+**Reading the result:** The API answers `207 Multi-Status` with a per-scout adventure `status` and a per-requirement `status` (`"Success"` or `"Fail"` with a `message`). Non-actionable items (`number: null`, e.g. the "Check out this resource page" link) come back `"Fail": "This requirement should not be updated."`; that is expected and does not stop the adventure from reaching `"Leader Approved"`. Any other `"Fail"` is a real failure. Report per-scout adventure status and any unexpected `"Fail"` to the user; don't report the whole submit as failed because of the non-actionable item.
 
 ### Messaging
 

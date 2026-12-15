@@ -259,7 +259,9 @@ The subject and body shown in the dialog come from the caller (often an agent), 
 
 The `advancement bulk-entry` command does NOT have a confirmation gate. Use `--dry-run` to preview what would be submitted before running the actual write. The `--dry-run` flag returns the full request payload without making any API call.
 
-Each requirement is sent with `id`, `dateCompleted`, `markedCompletedDate`, `started: true` and `completed: true`, which records it as "Completed" (pending leader approval). With `--approve`, each requirement also carries `approved: true`, `leaderApprovedDate` (today) and `leaderApprovedUserId`, matching the fields the Internet Advancement web app sends when a leader approves requirements. `leaderApprovedUserId` is the signed-in user's `uid` claim from the JWT, so approvals are recorded under the account that ran the command; if the token has no `uid`, the command fails with a `ValidationError` instead of submitting an unapproved write.
+Each requirement is sent with `id`, `dateCompleted`, `markedCompletedDate`, `started: true` and `completed: true`, which records it as "Completed" (pending leader approval). With `--approve`, each requirement also carries `approved: true` and `leaderApprovedDate` (today). This is the exact requirement shape the portal's Unit Quick Entry - Adventures page sends with "Mark as Approved" checked (captured from the portal on 2026-12-15): completion and approval go in one POST, and no approver id is sent because the server takes the approver from the bearer token.
+
+The API answers `207 Multi-Status` with a per-scout adventure `status` and a per-requirement `status` (`"Success"` or `"Fail"` with a `message`). Non-actionable items (`number: null`, e.g. the "Check out this resource page" link) come back `"Fail": "This requirement should not be updated."`; that is expected and does not stop the adventure from reaching `"Leader Approved"`. Any other `"Fail"` is a real failure. `ScoutingClient` treats any 2xx as success and returns the body unchanged, so callers must read the per-requirement statuses.
 
 ## Output Formats
 
