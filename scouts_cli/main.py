@@ -3,8 +3,10 @@
 Handles argument parsing, command routing, and output coordination.
 """
 
+import re
 import sys
 import argparse
+from datetime import date
 
 from .client import ScoutingClient, ScoutingError
 from .client.auth import ScoutingAuth
@@ -14,7 +16,8 @@ from .commands import (
 )
 from .context import ScoutContext
 from .formatters import JsonFormatter, HumanFormatter
-from .utils.safety import confirm_send_message
+from .utils.safety import confirm_bulk_entry, confirm_send_message, log_outcome
+from .commands.advancement import summarize_bulk_results
 from . import __version__
 
 
@@ -299,6 +302,39 @@ Examples:
     return parser
 
 
+def _bulk_entry_labels(client, org_guid, adventure_id, version_id,
+                       user_ids, requirement_ids):
+    """Best-effort display names for the confirmation dialog.
+
+    Falls back to IDs when the roster or requirement lookup fails, so a lookup
+    problem never blocks (or silently changes) the write.
+    """
+    names = {}
+    try:
+        roster = client.get_roster(org_guid) or {}
+        for u in roster.get('users', []) if isinstance(roster, dict) else []:
+            full = u.get('personFullName') or \
+                f"{u.get('firstName', '')} {u.get('lastName', '')}".strip()
+            if u.get('userId') is not None and full:
+                names[int(u['userId'])] = full
+    except Exception:
+        pass
+    reqs = {}
+    try:
+        data = client.get_adventure_requirements(adventure_id, version_id)
+        items = data if isinstance(data, list) else (data or {}).get('requirements', [])
+        for r in items:
+            text = re.sub(r'<[^>]+>', '', str(r.get('name') or '')).strip()
+            number = r.get('number')
+            label = f"#{number} {text}" if number else text
+            reqs[int(r['id'])] = label[:80] or str(r['id'])
+    except Exception:
+        pass
+    scouts = [names.get(u, f"userId {u}") for u in user_ids]
+    requirements = [reqs.get(r, f"requirement {r}") for r in requirement_ids]
+    return scouts, requirements
+
+
 def main():
     """Main entry point."""
     # Pre-parse global flags so they work anywhere in the command line
@@ -437,18 +473,67 @@ def main():
             elif args.action == 'bulk-entry':
                 user_ids = [int(u.strip()) for u in args.users.split(',')]
                 req_ids = [int(r.strip()) for r in args.requirements.split(',')]
-                result = cmds.bulk_entry(
-                    adventure_id=args.adventure,
-                    org_guid=args.org,
-                    version_id=args.version_id,
-                    user_ids=user_ids,
-                    requirement_ids=req_ids,
-                    completion_date=args.date,
-                    note=args.note,
-                    approve=args.approve,
-                    dry_run=args.dry_run,
-                )
-                formatter.output_result(result)
+                completion_date = args.date or date.today().isoformat()
+
+                code = None
+                if not args.dry_run:
+                    scouts, requirements = _bulk_entry_labels(
+                        client, args.org, args.adventure, args.version_id,
+                        user_ids, req_ids)
+                    confirmed, code = confirm_bulk_entry(
+                        org_guid=args.org,
+                        adventure_id=args.adventure,
+                        version_id=args.version_id,
+                        scouts=scouts,
+                        requirements=requirements,
+                        completion_date=completion_date,
+                        approve=args.approve,
+                        user_ids=user_ids,
+                        requirement_ids=req_ids,
+                    )
+                    if not confirmed:
+                        formatter.output_result({
+                            'status': 'cancelled',
+                            'message': 'Advancement entry cancelled; nothing was written.',
+                        })
+                        sys.exit(0)
+
+                try:
+                    result = cmds.bulk_entry(
+                        adventure_id=args.adventure,
+                        org_guid=args.org,
+                        version_id=args.version_id,
+                        user_ids=user_ids,
+                        requirement_ids=req_ids,
+                        completion_date=completion_date,
+                        note=args.note,
+                        approve=args.approve,
+                        dry_run=args.dry_run,
+                    )
+                except Exception as e:
+                    if code:
+                        log_outcome('bulk-entry', code, 'failed', str(e))
+                    raise
+
+                if args.dry_run:
+                    formatter.output_result(result)
+                else:
+                    summary = summarize_bulk_results(result)
+                    log_outcome('bulk-entry', code,
+                                'partial' if summary['failures'] else 'written')
+                    formatter.output_result(result, metadata={'summary': summary})
+                    if args.human:
+                        statuses = ', '.join(f"{n} {st}" for st, n in
+                                             summary['adventureStatuses'].items())
+                        print(f"{summary['scouts']} scout(s): {statuses}. "
+                              f"{summary['requirementsUpdated']} requirement(s) updated, "
+                              f"{summary['requirementsSkipped']} non-actionable skipped.",
+                              file=sys.stderr)
+                    if summary['failures']:
+                        print(f"{len(summary['failures'])} requirement update(s) "
+                              "failed; see metadata.summary.failures.",
+                              file=sys.stderr)
+                        sys.exit(3)
 
             else:
                 parser.parse_args(['advancement', '--help'])
@@ -575,13 +660,16 @@ def main():
                 dry_run = getattr(args, 'dry_run', False)
 
                 # Require human confirmation before sending (skip for dry-run)
+                code = None
                 if not dry_run:
-                    confirmed, _ = confirm_send_message(
+                    confirmed, code = confirm_send_message(
                         recipient_count=len(to_ids) + len(bcc_ids),
                         subject=args.subject,
                         body_preview=args.body,
                         to_count=len(to_ids),
                         bcc_count=len(bcc_ids),
+                        org_guid=args.org,
+                        member_ids=to_ids + bcc_ids,
                     )
                     if not confirmed:
                         formatter.output_result({
@@ -590,15 +678,22 @@ def main():
                         })
                         sys.exit(0)
 
-                result = cmds.send_message(
-                    org_guid=args.org,
-                    bcc_member_ids=bcc_ids,
-                    subject=args.subject,
-                    body=args.body,
-                    to_member_ids=to_ids,
-                    dry_run=dry_run,
-                    no_footer=getattr(args, 'no_footer', False),
-                )
+                try:
+                    result = cmds.send_message(
+                        org_guid=args.org,
+                        bcc_member_ids=bcc_ids,
+                        subject=args.subject,
+                        body=args.body,
+                        to_member_ids=to_ids,
+                        dry_run=dry_run,
+                        no_footer=getattr(args, 'no_footer', False),
+                    )
+                except Exception as e:
+                    if code:
+                        log_outcome('send-message', code, 'failed', str(e))
+                    raise
+                if code:
+                    log_outcome('send-message', code, 'sent')
                 formatter.output_result(result)
             else:
                 parser.parse_args(['message', '--help'])

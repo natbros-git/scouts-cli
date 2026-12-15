@@ -4,6 +4,48 @@ import sys
 from datetime import date
 
 
+# Message the API returns (inside a 207 response) for non-actionable items
+# such as the "Check out this resource page" link (requirement number null).
+NOT_UPDATABLE_MESSAGE = "This requirement should not be updated."
+
+
+def summarize_bulk_results(response) -> dict:
+    """Summarize the per-scout, per-requirement results of a bulk entry.
+
+    The endpoint answers 207 Multi-Status: each scout has an adventure
+    status and each requirement a "Success" or "Fail". Fails on
+    non-actionable items are expected and counted as skipped.
+    """
+    summary = {
+        "scouts": 0,
+        "adventureStatuses": {},
+        "requirementsUpdated": 0,
+        "requirementsSkipped": 0,
+        "failures": [],
+    }
+    if not isinstance(response, list):
+        return summary
+    for scout in response:
+        if not isinstance(scout, dict):
+            continue
+        summary["scouts"] += 1
+        status = scout.get("status") or "Unknown"
+        summary["adventureStatuses"][status] = (
+            summary["adventureStatuses"].get(status, 0) + 1)
+        for req in scout.get("requirements") or []:
+            if req.get("status") == "Success":
+                summary["requirementsUpdated"] += 1
+            elif req.get("message") == NOT_UPDATABLE_MESSAGE:
+                summary["requirementsSkipped"] += 1
+            else:
+                summary["failures"].append({
+                    "userId": scout.get("userId"),
+                    "requirementId": req.get("id"),
+                    "message": req.get("message"),
+                })
+    return summary
+
+
 class AdvancementCommands:
     """Commands for managing scout advancement."""
 

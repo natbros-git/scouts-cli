@@ -28,6 +28,15 @@ from .errors import (
 )
 
 
+def _retry_after_seconds(response):
+    """Return the Retry-After header as whole seconds, or None."""
+    value = response.headers.get('Retry-After')
+    try:
+        return int(value) if value is not None else None
+    except ValueError:
+        return None  # HTTP-date form; not worth parsing for a hint
+
+
 ERROR_MAP = {
     400: ValidationError,
     401: AuthenticationError,
@@ -117,6 +126,11 @@ class ScoutingClient:
         except ValueError:
             message = response.text[:200] if response.text else response.reason
 
+        if error_class is RateLimitError:
+            raise RateLimitError(
+                message=f"{response.status_code}: {message}",
+                retry_after=_retry_after_seconds(response),
+            )
         raise error_class(message=f"{response.status_code}: {message}")
 
     # ── Read Endpoints ──────────────────────────────────────────────

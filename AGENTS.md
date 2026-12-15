@@ -174,7 +174,9 @@ scouts dashboard {GUID}
 
 **`--approve`:** without it, bulk-entry records requirements as `"Completed"` (done, pending leader approval). With it, each requirement is also marked leader-approved (`approved: true`, `leaderApprovedDate` = today), matching the portal's Unit Quick Entry "Mark as Approved" request. The server records the logged-in user as the approver, so only use `--approve` when that person is the leader signing off. Check `--dry-run` output for `"approved": true` on each requirement before submitting.
 
-**Reading the result:** The API answers `207 Multi-Status` with a per-scout adventure `status` and a per-requirement `status` (`"Success"` or `"Fail"` with a `message`). Non-actionable items (`number: null`, e.g. the "Check out this resource page" link) come back `"Fail": "This requirement should not be updated."`; that is expected and does not stop the adventure from reaching `"Leader Approved"`. Any other `"Fail"` is a real failure. Report per-scout adventure status and any unexpected `"Fail"` to the user; don't report the whole submit as failed because of the non-actionable item.
+**Reading the result:** The API answers `207 Multi-Status` with a per-scout adventure `status` and a per-requirement `status` (`"Success"` or `"Fail"` with a `message`). Non-actionable items (`number: null`, e.g. the "Check out this resource page" link) come back `"Fail": "This requirement should not be updated."`; that is expected and does not stop the adventure from reaching `"Leader Approved"`. Any other `"Fail"` is a real failure. The CLI summarizes this in `metadata.summary` (`scouts`, `adventureStatuses`, `requirementsUpdated`, `requirementsSkipped` for non-actionable items, and `failures` listing `userId`, `requirementId` and `message`). It exits with code `3` when `failures` is non-empty; the full API response is still in `result`. Report per-scout adventure status and any unexpected `"Fail"` to the user; don't report the whole submit as failed because of the non-actionable item.
+
+**Confirmation:** `bulk-entry` (without `--dry-run`) requires the same human confirmation as `message send`: a dialog lists the scouts and requirements by name (looked up from the roster and the adventure's requirements; IDs are shown if a lookup fails), the completion date and whether leader approval is included, and the user must type a random `ENTER-XXXX` code. Cancelling writes nothing and returns `{"status": "cancelled"}`. Always run `--dry-run` first and show the user what will be written; then run the real command and let the user confirm in the dialog.
 
 ### Messaging
 
@@ -185,7 +187,7 @@ scouts message send --org {GUID} --bcc {memberIds} \
     --subject "Subject" --body "Body text" --dry-run
 ```
 
-**Safety:** `message send` requires a confirmation dialog before sending (shows recipient count, subject, random code). Uses platform-native dialogs: `osascript` on macOS, PowerShell `InputBox` on Windows, `zenity`/`kdialog` on Linux. Subject and body are passed to the dialog as data, never as script code. Falls back to terminal input if no GUI is available. Use `--dry-run` to preview without sending.
+**Safety:** `message send` requires a confirmation dialog before sending (shows recipient count, subject, random code). Uses platform-native dialogs: `osascript` on macOS, PowerShell `InputBox` on Windows, `zenity`/`kdialog` on Linux. Subject and body are passed to the dialog as data, never as script code. If the dialog can't be shown, the send is cancelled (terminal confirmation only with `SCOUTS_TERMINAL_CONFIRM=1`, set by the user). Use `--dry-run` to preview without sending.
 
 ## Adventure Completion — How to Interpret API Responses
 

@@ -7,10 +7,14 @@ import os
 import json
 import base64
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from ..config import TOKEN_DIR, TOKEN_FILE
 from .errors import AuthenticationError
+
+# Treat a token as expired this long before its exp claim, so a request
+# started just before expiry doesn't fail mid-flight.
+EXPIRY_SKEW = timedelta(seconds=60)
 
 
 class ScoutingAuth:
@@ -37,20 +41,23 @@ class ScoutingAuth:
             'SCOUTS_NO_BROWSER', ''
         ).lower() in ('1', 'true', 'yes')
 
+        browser_failure = ""
         if not no_browser:
             try:
                 from .browser_auth import acquire_token_via_browser
                 token = acquire_token_via_browser()
                 self.login_with_token(token)
                 return token
-            except Exception:
-                pass  # Fall through to manual error
+            except Exception as e:
+                reason = getattr(e, 'message', None) or str(e) or type(e).__name__
+                browser_failure = f" Browser sign-in failed: {reason}"
 
         if cached and self._is_expired(cached):
             raise AuthenticationError(
                 f"Token expired at {cached.get('expires_at', 'unknown')}."
+                + browser_failure
             )
-        raise AuthenticationError("No authentication token found.")
+        raise AuthenticationError("No authentication token found." + browser_failure)
 
     def get_token_info(self) -> dict:
         """Get cached token metadata (for 'auth status' command).
@@ -98,10 +105,12 @@ class ScoutingAuth:
         }
 
         os.makedirs(TOKEN_DIR, exist_ok=True)
-        with open(TOKEN_FILE, 'w') as f:
+        # Create the file owner-only from the start (no window where it is
+        # world-readable). On Windows the mode only sets the read-only flag.
+        fd = os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w') as f:
             json.dump(token_data, f, indent=2)
-        # Restrict token file permissions (Unix only; Windows os.chmod
-        # only controls the read-only flag, not per-user access)
+        # Tighten a file that already existed with wider permissions
         if sys.platform != 'win32':
             os.chmod(TOKEN_FILE, 0o600)
 
@@ -149,7 +158,7 @@ class ScoutingAuth:
 
         try:
             exp_dt = datetime.fromisoformat(expires_at)
-            return datetime.now(timezone.utc) >= exp_dt
+            return datetime.now(timezone.utc) >= exp_dt - EXPIRY_SKEW
         except ValueError:
             return True
 

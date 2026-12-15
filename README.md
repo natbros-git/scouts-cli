@@ -45,7 +45,7 @@ The CLI runs on macOS, Linux, and Windows. The `scouts` and `bootstrap` scripts 
 |----------|---------------|---------|
 | Run scripts | `./scouts ...` | `python scouts ...` |
 | Data directory | `~/.scouts-cli/` | `%USERPROFILE%\.scouts-cli\` |
-| Send confirmation dialog | `osascript` (macOS), `zenity` (Linux) | PowerShell `InputBox` |
+| Confirmation dialog (send, bulk entry) | `osascript` (macOS), `zenity`/`kdialog` (Linux) | PowerShell `InputBox` |
 | Token file permissions | Restricted to owner (`0600`) | Read-only flag only (Windows limitation) |
 
 ## Quick Start
@@ -165,6 +165,18 @@ scouts advancement status --org {org-guid} --adventure 115 --members {member-id-
 
 The `message send` command requires human confirmation via a platform-native dialog before sending. This prevents accidental mass emails. The confirmation shows recipient count, subject, and a random code the user must type. Subject and body are passed to the dialog as data, never as script code, so message text cannot run commands. Use `--dry-run` to preview without sending.
 
+### Bulk Entry Safety
+
+`bulk-entry` (without `--dry-run`) requires the same human confirmation as `message send`: a dialog lists the scouts and requirements by name (looked up from the roster and the adventure's requirements; IDs are shown if a lookup fails), the completion date and whether leader approval is included, and the user must type a random `ENTER-XXXX` code. Cancelling writes nothing and returns `{"status": "cancelled"}`.
+
+Confirmation uses the GUI dialog even in a terminal, because the code would otherwise be printed in a terminal an agent might be reading. On a machine without a desktop session, set `SCOUTS_TERMINAL_CONFIRM=1` in your own shell to confirm in the terminal instead.
+
+### Bulk Entry Results
+
+The CLI summarizes this in `metadata.summary` (`scouts`, `adventureStatuses`, `requirementsUpdated`, `requirementsSkipped` for non-actionable items, and `failures` listing `userId`, `requirementId` and `message`). It exits with code `3` when `failures` is non-empty; the full API response is still in `result`. With `--human`, a one-line summary is printed to stderr.
+
+All confirmations and their outcomes are logged to `~/.scouts-cli/audit/audit-YYYY-MM.jsonl`.
+
 ### Key Identifiers
 
 | ID | Used for | Format |
@@ -188,6 +200,8 @@ The CLI authenticates automatically using Playwright browser automation with a p
 **Token lifecycle:** ~8 hours. After expiration, the CLI re-acquires a fresh token using stored session cookies — no human interaction needed.
 
 **Disable browser auth:** Set `SCOUTS_NO_BROWSER=1` for CI/headless environments. The CLI will require a manually provided token.
+
+If browser sign-in fails, the error message includes the reason (for example, Chrome not found or a sign-in timeout).
 
 **Dependencies:** Google Chrome must be installed. Playwright uses it via `channel='chrome'` (no Chromium download needed).
 
@@ -229,5 +243,8 @@ scouts-cli/
 
 ```bash
 pip install -e ".[dev]"
+ruff check --select F,E9 scouts_cli tests
 pytest
 ```
+
+CI (`.github/workflows/test.yml`) runs the same lint and tests on Python 3.10–3.13 (Linux) and 3.12 (macOS, Windows).
