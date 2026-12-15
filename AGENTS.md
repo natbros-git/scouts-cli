@@ -176,7 +176,7 @@ scouts dashboard {GUID}
 
 **Reading the result:** The API answers `207 Multi-Status` with a per-scout adventure `status` and a per-requirement `status` (`"Success"` or `"Fail"` with a `message`). Non-actionable items (`number: null`, e.g. the "Check out this resource page" link) come back `"Fail": "This requirement should not be updated."`; that is expected and does not stop the adventure from reaching `"Leader Approved"`. Any other `"Fail"` is a real failure. The CLI summarizes this in `metadata.summary` (`scouts`, `adventureStatuses`, `requirementsUpdated`, `requirementsSkipped` for non-actionable items, and `failures` listing `userId`, `requirementId` and `message`). It exits with code `3` when `failures` is non-empty; the full API response is still in `result`. Report per-scout adventure status and any unexpected `"Fail"` to the user; don't report the whole submit as failed because of the non-actionable item.
 
-**Confirmation:** `bulk-entry` (without `--dry-run`) requires the same human confirmation as `message send`: a dialog lists the scouts and requirements by name (looked up from the roster and the adventure's requirements; IDs are shown if a lookup fails), the completion date and whether leader approval is included, and the user must type a random `ENTER-XXXX` code. Cancelling writes nothing and returns `{"status": "cancelled"}`. Always run `--dry-run` first and show the user what will be written; then run the real command and let the user confirm in the dialog.
+**No confirmation:** `bulk-entry` writes as soon as it runs; there is no dialog. Run `--dry-run` first when you are unsure of the IDs or version, then run the real command. Each write and its outcome is recorded in the audit log.
 
 ### Messaging
 

@@ -241,67 +241,21 @@ def confirm_send_message(
     )
 
 
-def _preview_list(items: List[str], limit: int = 12) -> str:
-    shown = [f"  - {i}" for i in items[:limit]]
-    if len(items) > limit:
-        shown.append(f"  ... and {len(items) - limit} more")
-    return "\n".join(shown)
-
-
-def confirm_bulk_entry(
-    org_guid: str,
-    adventure_id: int,
-    version_id: int,
-    scouts: List[str],
-    requirements: List[str],
-    completion_date: str,
-    approve: bool,
-    user_ids: List[int],
-    requirement_ids: List[int],
-) -> Tuple[bool, Optional[str]]:
-    """
-    Require user confirmation before writing advancement records.
-
-    Bulk entry changes official advancement records for every listed scout,
-    so a human approves each submit, the same as for messages.
-
-    Args:
-        scouts / requirements: Display labels (names when they could be
-            resolved, otherwise IDs), in the order submitted
-    """
-    impact = (
-        f"Adventure: {adventure_id} (version {version_id})\n"
-        f"Date completed: {completion_date}\n"
-        f"Leader approval: {'YES' if approve else 'no'}\n"
-        f"Scouts ({len(scouts)}):\n{_preview_list(scouts)}\n"
-        f"Requirements ({len(requirements)}):\n{_preview_list(requirements)}"
-    )
-    return _confirm(
-        operation="bulk-entry",
-        title="Scouts CLI - Confirm Advancement Entry",
-        heading="RECORDING ADVANCEMENT IN BSA INTERNET ADVANCEMENT",
-        impact=impact,
-        code_prefix="ENTER",
-        audit={
-            "org_guid": org_guid,
-            "adventure_id": adventure_id,
-            "version_id": version_id,
-            "user_ids": user_ids,
-            "requirement_ids": requirement_ids,
-            "completion_date": completion_date,
-            "approve": approve,
-        },
-    )
-
-
 def log_outcome(operation: str, confirmation_code: Optional[str],
-                outcome: str, detail: Optional[str] = None) -> None:
-    """Record what happened after a confirmed operation (sent / failed)."""
+                outcome: str, detail: Optional[str] = None,
+                targets: Optional[dict] = None) -> None:
+    """Record what an operation did (sent / written / partial / failed).
+
+    ``targets`` carries the identifiers the operation touched, so a write
+    that has no confirmation step is still traceable and reversible.
+    """
     entry = {
         "operation": operation,
         "confirmation_code": confirmation_code,
         "outcome": outcome,
     }
+    if targets:
+        entry.update(targets)
     if detail:
         entry["detail"] = detail
     _write_audit(entry)

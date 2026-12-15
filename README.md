@@ -45,7 +45,7 @@ The CLI runs on macOS, Linux, and Windows. The `scouts` and `bootstrap` scripts 
 |----------|---------------|---------|
 | Run scripts | `./scouts ...` | `python scouts ...` |
 | Data directory | `~/.scouts-cli/` | `%USERPROFILE%\.scouts-cli\` |
-| Confirmation dialog (send, bulk entry) | `osascript` (macOS), `zenity`/`kdialog` (Linux) | PowerShell `InputBox` |
+| Confirmation dialog (message send) | `osascript` (macOS), `zenity`/`kdialog` (Linux) | PowerShell `InputBox` |
 | Token file permissions | Restricted to owner (`0600`) | Read-only flag only (Windows limitation) |
 
 ## Quick Start
@@ -165,17 +165,17 @@ scouts advancement status --org {org-guid} --adventure 115 --members {member-id-
 
 The `message send` command requires human confirmation via a platform-native dialog before sending. This prevents accidental mass emails. The confirmation shows recipient count, subject, and a random code the user must type. Subject and body are passed to the dialog as data, never as script code, so message text cannot run commands. Use `--dry-run` to preview without sending.
 
-### Bulk Entry Safety
+The dialog is used even in a terminal, because the code would otherwise be printed in a terminal an agent might be reading. On a machine without a desktop session, set `SCOUTS_TERMINAL_CONFIRM=1` in your own shell to confirm in the terminal instead.
 
-`bulk-entry` (without `--dry-run`) requires the same human confirmation as `message send`: a dialog lists the scouts and requirements by name (looked up from the roster and the adventure's requirements; IDs are shown if a lookup fails), the completion date and whether leader approval is included, and the user must type a random `ENTER-XXXX` code. Cancelling writes nothing and returns `{"status": "cancelled"}`.
+### Bulk Entry
 
-Confirmation uses the GUI dialog even in a terminal, because the code would otherwise be printed in a terminal an agent might be reading. On a machine without a desktop session, set `SCOUTS_TERMINAL_CONFIRM=1` in your own shell to confirm in the terminal instead.
+`bulk-entry` writes as soon as it runs, with no confirmation step: entering advancement is routine, and an entry can be corrected afterwards. Use `--dry-run` to see the exact request before writing.
 
 ### Bulk Entry Results
 
 The CLI summarizes this in `metadata.summary` (`scouts`, `adventureStatuses`, `requirementsUpdated`, `requirementsSkipped` for non-actionable items, and `failures` listing `userId`, `requirementId` and `message`). It exits with code `3` when `failures` is non-empty; the full API response is still in `result`. With `--human`, a one-line summary is printed to stderr.
 
-All confirmations and their outcomes are logged to `~/.scouts-cli/audit/audit-YYYY-MM.jsonl`.
+Every bulk-entry write (org, adventure, version, user IDs, requirement IDs, date, approve) and its outcome (`written` / `partial` / `failed`), and every message-send confirmation and its outcome, are logged to `~/.scouts-cli/audit/audit-YYYY-MM.jsonl`.
 
 ### Key Identifiers
 

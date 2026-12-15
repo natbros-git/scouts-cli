@@ -81,9 +81,9 @@ All API communication is HTTPS. The CLI does not make any unencrypted HTTP reque
 | Dependency | Platform | Purpose | Required? |
 |------------|----------|---------|-----------|
 | Google Chrome | All | Browser for OAuth login and token capture | Yes — used by Playwright with `channel='chrome'` |
-| `osascript` | macOS | GUI confirmation dialog for message send and bulk entry | Yes, unless `SCOUTS_TERMINAL_CONFIRM=1` |
-| `powershell` | Windows | GUI confirmation dialog for message send and bulk entry | Yes, unless `SCOUTS_TERMINAL_CONFIRM=1` |
-| `zenity` / `kdialog` | Linux | GUI confirmation dialog for message send and bulk entry | Yes, unless `SCOUTS_TERMINAL_CONFIRM=1` |
+| `osascript` | macOS | GUI confirmation dialog for message send | Yes, unless `SCOUTS_TERMINAL_CONFIRM=1` |
+| `powershell` | Windows | GUI confirmation dialog for message send | Yes, unless `SCOUTS_TERMINAL_CONFIRM=1` |
+| `zenity` / `kdialog` | Linux | GUI confirmation dialog for message send | Yes, unless `SCOUTS_TERMINAL_CONFIRM=1` |
 
 The GUI dialog is used by `utils/safety.py` for every confirmation, whether or not a TTY is attached. If the dialog can't be shown or is cancelled, the operation is cancelled. Terminal `input()` confirmation is used only when `SCOUTS_TERMINAL_CONFIRM=1` is set: the code is printed in the terminal, so an agent driving a pseudo-terminal could otherwise read it and type it back.
 
@@ -97,7 +97,7 @@ All persistent state is stored under `~/.scouts-cli/`:
 | `~/.scouts-cli/browser-profile/` | `browser_auth.py` | Persistent | Chromium user data dir (session cookies, localStorage) |
 | `~/.scouts-cli/context.json` | `context.py` | 7 days (auto-refresh) | User identity, organizations, scout relationships |
 | `~/.scouts-cli/roster-{orgGuid}.json` | `commands/roster.py` | 24 hours | Cached youth roster per organization |
-| `~/.scouts-cli/audit/audit-YYYY-MM.jsonl` | `utils/safety.py` | Permanent | Audit trail of message-send and bulk-entry attempts and their outcomes |
+| `~/.scouts-cli/audit/audit-YYYY-MM.jsonl` | `utils/safety.py` | Permanent | Audit trail of message-send confirmations, bulk-entry writes and their outcomes |
 
 File permissions: `token.json` is created with `0o600` (owner read/write only) via `os.open`, so it is never briefly world-readable. All other files use default permissions. A token is treated as expired 60 seconds before its `exp` claim.
 
@@ -255,9 +255,9 @@ A platform-native dialog is displayed: `osascript` on macOS, PowerShell `InputBo
 
 The subject and body shown in the dialog come from the caller (often an agent), so they are passed to the dialog as data and never placed in script source: as `argv` items to an `on run argv` AppleScript on macOS, as environment variables (`SCOUTS_DIALOG_MESSAGE`, `SCOUTS_DIALOG_TITLE`) read by PowerShell on Windows, and as arguments to `zenity`/`kdialog` on Linux. Quotes, `$(...)` or AppleScript syntax in a subject cannot run code or change the dialog.
 
-### Bulk Entry Confirmation
+### Bulk Entry
 
-`bulk-entry` (without `--dry-run`) requires the same human confirmation as `message send`: a dialog lists the scouts and requirements by name (looked up from the roster and the adventure's requirements; IDs are shown if a lookup fails), the completion date and whether leader approval is included, and the user must type a random `ENTER-XXXX` code. Cancelling writes nothing and returns `{"status": "cancelled"}`. The attempt (org, adventure, version, user IDs, requirement IDs, date, approve) and its outcome (`written` / `partial` / `failed`) are logged to the audit file. `--dry-run` returns the full request payload without a dialog or any API call.
+`bulk-entry` (without `--dry-run`) writes immediately, with no confirmation step: advancement entry is a routine, correctable edit. Each write (org, adventure, version, user IDs, requirement IDs, date, approve) and its outcome (`written` / `partial` / `failed`) is logged to the audit file. `--dry-run` returns the full request payload without any API call.
 
 Each requirement is sent with `id`, `dateCompleted`, `markedCompletedDate`, `started: true` and `completed: true`, which records it as "Completed" (pending leader approval). With `--approve`, each requirement also carries `approved: true` and `leaderApprovedDate` (today). This is the exact requirement shape the portal's Unit Quick Entry - Adventures page sends with "Mark as Approved" checked (captured from the portal on 2026-12-15): completion and approval go in one POST, and no approver id is sent because the server takes the approver from the bearer token.
 
@@ -295,7 +295,7 @@ The `HumanFormatter` renders dicts as key-value pairs and lists-of-dicts as alig
 | `roster list` | roster-{org}.json | 1 call (on miss) | roster-{org}.json | — |
 | `roster resolve` | context.json | 1 call (on miss) | — | — |
 | `advancement status` | — | 1 call | — | — |
-| `advancement bulk-entry` | — | 3 calls (roster + requirements for the dialog, then the write) | audit log | Writes advancement data, requires confirmation; exit 3 on failed requirements |
+| `advancement bulk-entry` | — | 1 call | audit log | Writes advancement data; exit 3 on failed requirements |
 | `message send` | — | 1 call | audit log | Sends email, requires confirmation |
 | `reference dump` | — | 1 + N calls | optional file | Rate-limited (100ms between calls) |
 

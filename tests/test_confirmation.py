@@ -62,35 +62,13 @@ def test_send_audit_records_org_recipients_and_outcome(audit_dir, monkeypatch):
     assert second["outcome"] == "sent" and second["confirmation_code"] == "SEND-TEST"
 
 
-def test_bulk_entry_dialog_names_scouts_and_requirements(audit_dir, monkeypatch):
-    shown = {}
-
-    def dialog(title, message, code):
-        shown.update(title=title, message=message, code=code)
-        return code
-
-    monkeypatch.setattr(safety, "_show_gui_dialog", dialog)
-    confirmed, code = safety.confirm_bulk_entry(
-        org_guid="org-1", adventure_id=132, version_id=224,
-        scouts=["Alex Smith", "Sam Lee"], requirements=["#1 Get to know your den"],
-        completion_date="2026-12-14", approve=True, user_ids=[1, 2],
-        requirement_ids=[2099],
-    )
-    assert confirmed and code == "ENTER-TEST"
-    for text in ("Alex Smith", "Sam Lee", "#1 Get to know your den",
-                 "2026-12-14", "Leader approval: YES"):
-        assert text in shown["message"]
-    entry = _entries(audit_dir)[0]
-    assert entry["operation"] == "bulk-entry"
-    assert entry["user_ids"] == [1, 2] and entry["requirement_ids"] == [2099]
-    assert entry["approve"] is True
+def test_outcome_can_record_targets(audit_dir):
+    safety.log_outcome("bulk-entry", None, "written",
+                       targets={"org_guid": "org-1", "user_ids": [1]})
+    (entry,) = _entries(audit_dir)
+    assert entry["outcome"] == "written"
+    assert entry["org_guid"] == "org-1" and entry["user_ids"] == [1]
 
 
-def test_bulk_entry_cancel_is_logged(audit_dir, monkeypatch):
-    monkeypatch.setattr(safety, "_show_gui_dialog", lambda **k: "")
-    confirmed, _ = safety.confirm_bulk_entry(
-        org_guid="org-1", adventure_id=132, version_id=224, scouts=["A"],
-        requirements=["#1"], completion_date="2026-12-14", approve=False,
-        user_ids=[1], requirement_ids=[2099])
-    assert not confirmed
-    assert _entries(audit_dir)[0]["confirmed"] is False
+def test_there_is_no_bulk_entry_confirmation():
+    assert not hasattr(safety, "confirm_bulk_entry")

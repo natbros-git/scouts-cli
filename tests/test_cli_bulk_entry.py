@@ -4,6 +4,7 @@ import json
 import sys
 
 import scouts_cli.main as cli
+import scouts_cli.utils.safety as safety
 
 
 class FakeClient:
@@ -49,34 +50,29 @@ def test_cli_without_approve_sends_no_approval(monkeypatch, capsys):
 class WritingClient:
     """Fake API client for a real (non-dry-run) submit."""
     response = []
+    posted = None
 
     def __init__(self, verbose=False):
-        self.posted = None
-
-    def get_roster(self, org_guid):
-        return {"users": [{"userId": 111, "firstName": "Alex", "lastName": "Smith"}]}
-
-    def get_adventure_requirements(self, adventure_id, version_id):
-        return [{"id": 2632, "number": "1", "name": "Do <b>the</b> thing"}]
+        pass
 
     def mark_requirements_complete(self, adventure_id, entries):
         WritingClient.posted = entries
         return WritingClient.response
 
 
-def _submit(monkeypatch, capsys, confirm_result, response):
-    shown = {}
+def _no_dialog(*a, **k):
+    raise AssertionError("bulk entry must not ask for confirmation")
 
-    def fake_confirm(**kw):
-        shown.update(kw)
-        return confirm_result
 
+def _submit(monkeypatch, capsys, response):
+    audit = []
     WritingClient.posted = None
     WritingClient.response = response
     monkeypatch.setattr(cli, "ScoutingClient", WritingClient)
     monkeypatch.setattr(cli, "ScoutContext", FakeContext)
-    monkeypatch.setattr(cli, "confirm_bulk_entry", fake_confirm)
-    monkeypatch.setattr(cli, "log_outcome", lambda *a, **k: None)
+    monkeypatch.setattr(safety, "_show_gui_dialog", _no_dialog)
+    monkeypatch.setattr("builtins.input", _no_dialog)
+    monkeypatch.setattr(cli, "log_outcome", lambda *a, **k: audit.append((a, k)))
     monkeypatch.setattr(sys, "argv", [
         "scouts", "advancement", "bulk-entry", "--org", "org-1",
         "--adventure", "124", "--version-id", "287", "--users", "111",
@@ -86,7 +82,7 @@ def _submit(monkeypatch, capsys, confirm_result, response):
         cli.main()
     except SystemExit as e:
         code = e.code or 0
-    return code, json.loads(capsys.readouterr().out), shown
+    return code, json.loads(capsys.readouterr().out), audit
 
 
 OK = [{"userId": 111, "status": "Leader Approved", "requirements": [
@@ -95,24 +91,24 @@ PARTIAL = [{"userId": 111, "status": "Started", "requirements": [
     {"id": 2632, "status": "Fail", "message": "Scout is not a member of this unit."}]}]
 
 
-def test_submit_asks_for_confirmation_with_names(monkeypatch, capsys):
-    code, out, shown = _submit(monkeypatch, capsys, (True, "ENTER-X"), OK)
+def test_submit_writes_without_confirmation(monkeypatch, capsys):
+    code, out, audit = _submit(monkeypatch, capsys, OK)
     assert code == 0
-    assert shown["scouts"] == ["Alex Smith"]
-    assert shown["requirements"] == ["#1 Do the thing"]
-    assert shown["approve"] is True
     assert WritingClient.posted is not None
     assert out["metadata"]["summary"]["requirementsUpdated"] == 1
 
 
-def test_cancelled_submit_writes_nothing(monkeypatch, capsys):
-    code, out, _ = _submit(monkeypatch, capsys, (False, None), OK)
-    assert code == 0
-    assert WritingClient.posted is None
-    assert out["result"]["status"] == "cancelled"
+def test_submit_is_recorded_in_the_audit_log(monkeypatch, capsys):
+    _, _, audit = _submit(monkeypatch, capsys, OK)
+    (args, kwargs), = audit
+    assert args[0] == "bulk-entry" and args[2] == "written"
+    assert kwargs["targets"]["user_ids"] == [111]
+    assert kwargs["targets"]["requirement_ids"] == [2632]
+    assert kwargs["targets"]["approve"] is True
 
 
 def test_real_failures_exit_nonzero(monkeypatch, capsys):
-    code, out, _ = _submit(monkeypatch, capsys, (True, "ENTER-X"), PARTIAL)
+    code, out, audit = _submit(monkeypatch, capsys, PARTIAL)
     assert code == 3
     assert out["metadata"]["summary"]["failures"][0]["requirementId"] == 2632
+    assert audit[0][0][2] == "partial"
