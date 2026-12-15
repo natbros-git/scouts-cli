@@ -105,6 +105,8 @@ File permissions: `token.json` is created with `0o600` (owner read/write only). 
 
 ```
 scouts                          # Entry point script (shebang: #!/usr/bin/env python3)
+pyproject.toml                  # Packaging (setuptools.build_meta); `scouts` console script
+tests/                          # pytest unit tests (payload builders, confirmation dialog)
 scouts_cli/
 ├── __init__.py                 # Package version
 ├── __main__.py                 # python -m scouts_cli support
@@ -249,11 +251,15 @@ The `message send` command has a mandatory human confirmation gate that cannot b
 3. The user must type the exact code to proceed
 4. All attempts (confirmed and cancelled) are logged to the audit file
 
-In non-TTY environments (e.g., AI agent sessions), a macOS system dialog (`osascript`) is displayed. This ensures a human must physically interact with a dialog box before any email is sent to scout families.
+In non-TTY environments (e.g., AI agent sessions), a platform-native dialog is displayed: `osascript` on macOS, PowerShell `InputBox` on Windows, `zenity`/`kdialog` on Linux. This ensures a human must physically interact with a dialog box before any email is sent to scout families.
+
+The subject and body shown in the dialog come from the caller (often an agent), so they are passed to the dialog as data and never placed in script source: as `argv` items to an `on run argv` AppleScript on macOS, as environment variables (`SCOUTS_DIALOG_MESSAGE`, `SCOUTS_DIALOG_TITLE`) read by PowerShell on Windows, and as arguments to `zenity`/`kdialog` on Linux. Quotes, `$(...)` or AppleScript syntax in a subject cannot run code or change the dialog.
 
 ### Bulk Entry (No Confirmation)
 
 The `advancement bulk-entry` command does NOT have a confirmation gate. Use `--dry-run` to preview what would be submitted before running the actual write. The `--dry-run` flag returns the full request payload without making any API call.
+
+Each requirement is sent with `id`, `dateCompleted`, `markedCompletedDate`, `started: true` and `completed: true`, which records it as "Completed" (pending leader approval). With `--approve`, each requirement also carries `approved: true`, `leaderApprovedDate` (today) and `leaderApprovedUserId`, matching the fields the Internet Advancement web app sends when a leader approves requirements. `leaderApprovedUserId` is the signed-in user's `uid` claim from the JWT, so approvals are recorded under the account that ran the command; if the token has no `uid`, the command fails with a `ValidationError` instead of submitting an unapproved write.
 
 ## Output Formats
 

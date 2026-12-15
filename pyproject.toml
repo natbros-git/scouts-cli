@@ -1,6 +1,6 @@
 [build-system]
 requires = ["setuptools>=68.0", "wheel"]
-build-backend = "setuptools.backends._legacy:_Backend"
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "scouts-cli"
@@ -21,6 +21,9 @@ dependencies = [
 browser = [
     "playwright>=1.40.0",
 ]
+dev = [
+    "pytest>=7.0",
+]
 
 [project.scripts]
 scouts = "scouts_cli.main:main"
@@ -28,5 +31,6 @@ scouts = "scouts_cli.main:main"
 [tool.setuptools.packages.find]
 include = ["scouts_cli*"]
 
-[tool.setuptools.package-data]
-scouts_cli = ["py.typed"]
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

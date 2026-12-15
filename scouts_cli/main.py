@@ -144,7 +144,8 @@ Examples:
     bulk_parser.add_argument('--date', help='Completion date (YYYY-MM-DD), default: today')
     bulk_parser.add_argument('--note', help='Comment/note text')
     bulk_parser.add_argument('--approve', action='store_true',
-                             help='Mark as leader-approved')
+                             help='Also record leader approval, signed by you '
+                                  '(the logged-in leader)')
     bulk_parser.add_argument('--dry-run', action='store_true',
                              help='Show what would be sent without submitting')
 
@@ -445,6 +446,8 @@ def main():
                     completion_date=args.date,
                     note=args.note,
                     approve=args.approve,
+                    approver_user_id=(client.auth.get_token_info().get('uid')
+                                      if args.approve else None),
                     dry_run=args.dry_run,
                 )
                 formatter.output_result(result)

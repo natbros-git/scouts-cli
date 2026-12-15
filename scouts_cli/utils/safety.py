@@ -41,20 +41,24 @@ def _show_gui_dialog(title: str, message: str, code: str) -> Optional[str]:
         User's input string, or None if cancelled/error
     """
     platform = sys.platform
+    # Title and message carry agent-supplied text (subject, body). They are
+    # passed to the dialog as data (argv / environment), never spliced into
+    # script source, so quotes or $() in them cannot run code.
+    dialog_message = f"{message}\n\nTo proceed, type exactly: {code}\n(Leave empty to cancel)"
 
     if platform == 'darwin':
-        script = f'''
-        set userInput to text returned of (display dialog "{message}\\n\\nTo proceed, type exactly: {code}\\n(Leave empty to cancel)" ¬
-            default answer "" ¬
-            with title "{title}" ¬
-            buttons {{"Cancel", "Confirm"}} ¬
-            default button "Confirm" ¬
-            with icon caution)
-        return userInput
-        '''
+        script = (
+            'on run argv\n'
+            '  set userInput to text returned of (display dialog (item 1 of argv) '
+            'default answer "" with title (item 2 of argv) '
+            'buttons {"Cancel", "Confirm"} default button "Confirm" '
+            'with icon caution)\n'
+            '  return userInput\n'
+            'end run'
+        )
         try:
             result = subprocess.run(
-                ['osascript', '-e', script],
+                ['osascript', '-e', script, dialog_message, title],
                 capture_output=True,
                 text=True,
                 timeout=120
@@ -66,21 +70,21 @@ def _show_gui_dialog(title: str, message: str, code: str) -> Optional[str]:
             return None
 
     elif platform == 'win32':
-        ps_script = f'''
-        Add-Type -AssemblyName Microsoft.VisualBasic
-        $result = [Microsoft.VisualBasic.Interaction]::InputBox(
-            "{message}`n`nTo proceed, type exactly: {code}`n(Leave empty to cancel)",
-            "{title}",
-            ""
+        ps_script = (
+            'Add-Type -AssemblyName Microsoft.VisualBasic; '
+            '[Microsoft.VisualBasic.Interaction]::InputBox('
+            '$env:SCOUTS_DIALOG_MESSAGE, $env:SCOUTS_DIALOG_TITLE, "")'
         )
-        Write-Output $result
-        '''
+        env = dict(os.environ,
+                   SCOUTS_DIALOG_MESSAGE=dialog_message,
+                   SCOUTS_DIALOG_TITLE=title)
         try:
             result = subprocess.run(
-                ['powershell', '-Command', ps_script],
+                ['powershell', '-NoProfile', '-Command', ps_script],
                 capture_output=True,
                 text=True,
-                timeout=120
+                timeout=120,
+                env=env,
             )
             if result.returncode == 0:
                 return result.stdout.strip()
@@ -89,7 +93,6 @@ def _show_gui_dialog(title: str, message: str, code: str) -> Optional[str]:
             return None
 
     else:
-        dialog_message = f"{message}\n\nTo proceed, type exactly: {code}\n(Leave empty to cancel)"
         try:
             result = subprocess.run(
                 ['zenity', '--entry', '--title', title,

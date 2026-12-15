@@ -172,6 +172,8 @@ scouts advancement bulk-entry --org {GUID} --adventure {ID} --version-id {VID} \
 scouts dashboard {GUID}
 ```
 
+**`--approve`:** without it, bulk-entry records requirements as `"Completed"` (done, pending leader approval). With it, each requirement is also marked leader-approved (`approved`, `leaderApprovedDate` = today, `leaderApprovedUserId` = the logged-in user's `userId`). Approval is recorded under the account that runs the command, so only use `--approve` when that person is the leader signing off. Check `--dry-run` output for `"approved": true` on each requirement before submitting.
+
 ### Messaging
 
 ```bash
@@ -181,7 +183,7 @@ scouts message send --org {GUID} --bcc {memberIds} \
     --subject "Subject" --body "Body text" --dry-run
 ```
 
-**Safety:** `message send` requires a confirmation dialog before sending (shows recipient count, subject, random code). Uses platform-native dialogs: `osascript` on macOS, PowerShell `InputBox` on Windows, `zenity`/`kdialog` on Linux. Falls back to terminal input if no GUI is available. Use `--dry-run` to preview without sending.
+**Safety:** `message send` requires a confirmation dialog before sending (shows recipient count, subject, random code). Uses platform-native dialogs: `osascript` on macOS, PowerShell `InputBox` on Windows, `zenity`/`kdialog` on Linux. Subject and body are passed to the dialog as data, never as script code. Falls back to terminal input if no GUI is available. Use `--dry-run` to preview without sending.
 
 ## Adventure Completion — How to Interpret API Responses
 
@@ -395,7 +397,7 @@ scouts advancement bulk-entry --org {org-guid} --adventure 124 --version-id 287 
 
 ## Reference Data
 
-The file `reference-data.json` contains the complete rank/adventure/requirement tree dumped from the API. It includes:
+The file `reference-data.json` (generated locally, gitignored) contains the complete rank/adventure/requirement tree dumped from the API. It includes:
 
 - All ranks (Lion through Arrow of Light for Cub Scouts)
 - All adventures per rank (both required and elective, both pre-2024 and 2024 versions)

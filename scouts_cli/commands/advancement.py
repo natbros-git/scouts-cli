@@ -3,6 +3,8 @@
 import sys
 from datetime import date
 
+from ..client.errors import ValidationError
+
 
 class AdvancementCommands:
     """Commands for managing scout advancement."""
@@ -18,7 +20,8 @@ class AdvancementCommands:
     def bulk_entry(self, adventure_id: int, org_guid: str, version_id: int,
                    user_ids: list, requirement_ids: list,
                    completion_date: str = None, note: str = None,
-                   approve: bool = False, dry_run: bool = False) -> list:
+                   approve: bool = False, approver_user_id: int = None,
+                   dry_run: bool = False) -> list:
         """Mark requirements complete for multiple scouts.
 
         Args:
@@ -30,6 +33,8 @@ class AdvancementCommands:
             completion_date: Date completed (YYYY-MM-DD), defaults to today
             note: Optional comment body
             approve: If True, mark as leader-approved
+            approver_user_id: userId of the signed-in leader recorded as the
+                approver (required when approve is True)
             dry_run: If True, show what would be sent without submitting
 
         Returns:
@@ -37,6 +42,13 @@ class AdvancementCommands:
         """
         if not completion_date:
             completion_date = date.today().isoformat()
+
+        if approve and not approver_user_id:
+            raise ValidationError(
+                "Leader approval needs the approving leader's userId, "
+                "and none was found in the auth token.",
+                field="approver_user_id",
+            )
 
         today = date.today().isoformat()
 
@@ -51,6 +63,10 @@ class AdvancementCommands:
                     "started": True,
                     "completed": True,
                 }
+                if approve:
+                    req["approved"] = True
+                    req["leaderApprovedDate"] = today
+                    req["leaderApprovedUserId"] = int(approver_user_id)
                 if note:
                     req["comments"] = {
                         "subject": "Bulk Entry Comment",
@@ -74,6 +90,7 @@ class AdvancementCommands:
                 "completion_date": completion_date,
                 "note": note,
                 "approve": approve,
+                "approver_user_id": approver_user_id,
                 "entries": entries,
             }
 
