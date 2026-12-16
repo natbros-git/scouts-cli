@@ -39,12 +39,7 @@ On first run, a Chrome window opens to `advancements.scouting.org` for authentic
 
 ### API request compatibility
 
-The HTTP client sends `Mozilla/5.0 (compatible; ScoutsCLI)` as its user-agent.
-Authenticated requests using Python Requests' default user-agent were observed
-to return an HTML 404 page instead of API JSON, including for `profile me`.
-Changing only the user-agent resolved the response in testing. This does not
-change authentication or account permissions; the reason for the upstream
-filtering is unknown.
+The HTTP client identifies itself as `Mozilla/5.0 (compatible; ScoutsCLI)`. The api.scouting.org gateway answers requests that use Python Requests' default user-agent with an HTML "Requested URL cannot be found" page instead of JSON. If the gateway returns an HTML page for any other reason, the CLI reports `API returned an HTML page instead of JSON` with the page title rather than a "not found" error.
 
 ### Platform Differences
 

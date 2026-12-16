@@ -2,6 +2,7 @@
 
 import sys
 import base64
+import re
 import json
 
 import requests
@@ -111,6 +112,20 @@ class ScoutingClient:
 
     def _handle_response(self, response: requests.Response) -> dict:
         """Parse response, raising appropriate errors for non-2xx."""
+        if 'text/html' in response.headers.get('Content-Type', ''):
+            # A gateway page, not an API answer: report it as such rather
+            # than as a missing resource or as raw HTML.
+            title = re.search(r'<title>(.*?)</title>', response.text or '',
+                              re.IGNORECASE | re.DOTALL)
+            page = f' ("{title.group(1).strip()}")' if title else ''
+            raise ScoutingError(
+                message=(f"{response.status_code}: API returned an HTML page "
+                         f"instead of JSON{page}"),
+                suggestion=("The API gateway rejected the request before it "
+                            "reached the API. Check that you are on the latest "
+                            "scouts-cli, then retry with --verbose."),
+            )
+
         if response.ok:
             if not response.content:
                 return {}

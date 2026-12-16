@@ -22,7 +22,7 @@ Thumbs.db
 
 # Environment
 .env
-.venv/
+.venv*/
 venv/
 .pytest_cache/
 .audit/

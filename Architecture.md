@@ -177,12 +177,16 @@ CommandClass: calls self.client.api_method()
 ScoutingClient._make_request(method, path, **kwargs)
     │
     ├── Constructs full URL: {base_url}{path}
+    ├── Session sends User-Agent "Mozilla/5.0 (compatible; ScoutsCLI)": the
+    │   gateway answers the python-requests default with an HTML 404
     ├── Adds timeout (30s default)
     ├── Verbose logging to stderr if enabled
     │
     ▼
 ScoutingClient._handle_response(response)
     │
+    ├── text/html (any status) → ScoutingError "API returned an HTML page
+    │       instead of JSON" with the page title (gateway page, not the API)
     ├── 2xx → parse JSON (or return {} for empty body)
     ├── 4xx/5xx → map status to error class via ERROR_MAP
     │       400 → ValidationError
